@@ -253,6 +253,7 @@ textarea::placeholder{color:var(--mute)}
 .ph.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--accent);font-size:13px;font-weight:700;background:var(--accent-t);cursor:pointer}
 .ph.add svg{width:28px;height:28px}
 .ph.add input{display:none}
+.spin.dark{border-color:rgba(47,107,255,.25);border-top-color:var(--accent)}
 
 /* Propreté */
 .clean{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -337,6 +338,7 @@ textarea::placeholder{color:var(--mute)}
 <main class="view" id="view"></main>
 <div class="cta"><button id="cta"></button></div>
 <div class="toast" id="toast"></div>
+<input type="file" id="photoInput" accept="image/*" multiple hidden>
 
 <script>
 {
@@ -420,10 +422,24 @@ if (!LIVE) document.getElementById('demo').hidden = false;
 let L = Object.assign({}, DEFAULT_LISTS, store.get('lists') || {});
 let NEED_CODE = store.get('needcode') === true;
 
-let scrolls = {}, centerVeh = false, admin = null;
+let scrolls = {}, centerVeh = false, admin = null, bye = false;
 let step = 0, sending = false, sendMsg = '', sendErr = '', lastKmReq = 0, uploaded = [], dir = '';
 const kmCache = {};
 let S = fresh();
+let photoBusy = 0;
+const DRAFT_MAX_AGE = 3 * 3600e3;
+function saveDraft(){
+  if (step > 3 || bye) return;
+  const d = { t: Date.now(), step, S };
+  try { localStorage.setItem('edl_draft', JSON.stringify(d)); }
+  catch (e) { try { localStorage.setItem('edl_draft', JSON.stringify({ t: d.t, step, S: Object.assign({}, S, { photos: [] }) })); } catch (e2) {} }
+}
+function clearDraft(){ try { localStorage.removeItem('edl_draft'); } catch (e) {} }
+(function restoreDraft(){
+  const d = store.get('draft');
+  if (!d || !d.S || Date.now() - d.t > DRAFT_MAX_AGE) return clearDraft();
+  S = Object.assign(fresh(), d.S); step = Math.min(Math.max(d.step | 0, 0), 3);
+})();
 
 function fresh(){
   const rem = store.get('remember') || {};
@@ -569,7 +585,8 @@ function v3(){
     + (S.dommage === true ? lbl('desc', 'Précisions', 'facultatif') + `<textarea id="desc" placeholder="Ex : rayure d'environ 20 cm, bosse sur le pare-choc…">${esc(S.desc)}</textarea>`
       + lbl('photos', 'Photos', S.photos.length ? S.photos.length + ' ajoutée' + (S.photos.length > 1 ? 's' : '') : 'au moins une')
       + `<div class="photos" id="g-photos">${S.photos.map((p, i) => `<div class="ph"><img src="${p}" alt=""><button class="x" data-del="${i}" aria-label="Supprimer"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`).join('')}
-        <label class="ph add">${svg('camera', 1.7)}<span id="addlbl">Ajouter</span><input type="file" id="file" accept="image/&#42;" multiple></label></div>` : '')
+        ${photoBusy ? `<div class="ph add"><span class="spin dark"></span><span>Traitement…</span></div>` : ''}
+        <button class="ph add" data-act="photo">${svg('camera', 1.7)}<span>Ajouter</span></button></div>` : '')
     + `<div class="card check" id="g-proprete" style="margin-top:12px"><div class="tt">Propreté de l'habitacle</div>
       <div class="yn three">${L.proprete.map(v => `<button class="good fitbox ${S.proprete === v ? 'on' : ''}" data-fitgroup="pr" data-k="proprete" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`;
 }
@@ -623,7 +640,6 @@ function vCode(){
 }
 
 // ---------- Rendu ----------
-let bye = false;
 const screen = () => bye ? 'bye' : admin ? (admin.draft ? 'admin' : 'pin') : NEED_CODE && !S.codeOk ? 'code' : ['t1', 't2', 't3', 't4', 'done'][step];
 
 // ---------- Réglages : listes modifiables par le responsable ----------
@@ -713,7 +729,7 @@ function render(animate){
     : `<span class="brand"><img class="logo" src="icon-192.png" alt="EmmaGo"></span>`;
   const right = sc === 't1' ? `<button class="round gear" data-act="gear" aria-label="Réglages">${svg('gear', 1.8)}</button>` : '<span class="spacer"></span>';
   $('#top').innerHTML = back + `<div class="dots">${sc[0] === 't' ? [0, 1, 2, 3].map(i => `<i class="${i < step ? 'on' : ''} ${i === step ? 'cur' : ''}"></i>`).join('') : ''}</div>` + right;
-  renderCta();
+  renderCta(); queueDraft();
 }
 function renderCta(){
   const sc = screen(), b = $('#cta');
@@ -731,6 +747,7 @@ function renderCta(){
     : act === 'quit' ? 'Quitter' : `Continuer${svg('arrow', 2.4)}`;
 }
 function rerender(){ const y = scrollY; render(false); scrollTo(0, y); }
+let draftT; function queueDraft(){ clearTimeout(draftT); draftT = setTimeout(saveDraft, 300); }
 function go(delta){ if (step + delta === 0) centerVeh = true; step += delta; dir = delta > 0 ? 'fwd' : 'bwd'; render(true); scrollTo(0, 0); }
 
 // ---------- Validation ----------
@@ -812,7 +829,7 @@ async function send(){
     await run('submitInspection', answers(uploaded), S.code);
     store.set('remember', { chauffeur: S.chauffeur, vehicule: S.vehicule, equipage: S.equipage });
     kmCache[S.vehicule] = Number(S.km);
-    sending = false; uploaded = []; step = 4; dir = 'fwd'; render(true); scrollTo(0, 0);
+    clearDraft(); sending = false; uploaded = []; step = 4; dir = 'fwd'; render(true); scrollTo(0, 0);
     if (navigator.vibrate) navigator.vibrate([20, 60, 20]);
   } catch (e) {
     sending = false; sendErr = (e && e.message) || String(e);
@@ -823,19 +840,32 @@ async function send(){
 async function retry(fn){ try { return await fn(); } catch (e) { await new Promise(r => setTimeout(r, 1500)); return fn(); } }
 
 // ---------- Photos ----------
-function compress(file){
-  return new Promise((res, rej) => {
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => {
-      const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.78));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Image illisible')); };
-    img.src = url;
-  });
+function readAsDataURL(file){
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Lecture impossible')); r.readAsDataURL(file); });
+}
+function toJpeg(src, w, h){
+  const s = Math.min(1, 1600 / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  const out = c.toDataURL('image/jpeg', 0.78);
+  if (!out || out.length < 1000) throw new Error('Image vide');
+  return out;
+}
+async function compress(file){
+  // 1. méthode moderne (respecte l'orientation de la photo)
+  if (window.createImageBitmap){
+    try { const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); const out = toJpeg(bmp, bmp.width, bmp.height); bmp.close && bmp.close(); return out; } catch (e) {}
+  }
+  // 2. méthode classique
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Image illisible')); i.src = url; });
+    const out = toJpeg(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); return out;
+  } catch (e) {}
+  // 3. dernier recours : la photo telle quelle si elle n'est pas trop lourde
+  if (file.size < 4.5e6 && /jpe?g|png/i.test(file.type)) return readAsDataURL(file);
+  throw new Error('Format de photo non pris en charge');
 }
 
 // ---------- Kilométrage ----------
@@ -892,10 +922,11 @@ document.addEventListener('click', e => {
   if (a === 'send' && !sending) send();
   if (a === 'code'){ if (!S.code) return flag('code'); S.codeOk = true; store.set('code', S.code); dir = 'fwd'; render(true); }
   if (a === 'quit') quit();
+  if (a === 'photo'){ const inp = $('#photoInput'); inp.value = ''; inp.click(); }
   if (a === 'install' && installEvt){ installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; rerender(); }); }
 });
 // Réinitialise pour un nouvel état des lieux
-function restart(){ const code = S.code, ok = S.codeOk; S = fresh(); S.code = code; S.codeOk = ok; step = 0; scrolls = {}; uploaded = []; sendErr = ''; bye = false;
+function restart(){ clearDraft(); const code = S.code, ok = S.codeOk; S = fresh(); S.code = code; S.codeOk = ok; step = 0; scrolls = {}; uploaded = []; sendErr = ''; bye = false;
   dir = 'bwd'; render(true); loadLastKm(); scrollTo(0, 0); }
 // « Quitter » : un navigateur ne laisse pas une page se fermer elle-même, sauf cas particulier.
 // On essaie, sinon on affiche l'écran de fin, et l'appli repart à zéro à la prochaine ouverture.
@@ -906,7 +937,7 @@ function quit(){
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && bye) restart(); });
 addEventListener('pageshow', e => { if (e.persisted && bye) restart(); });
-document.addEventListener('input', e => {
+document.addEventListener('input', e => { queueDraft();
   const t = e.target;
   if (t.id === 'km'){ t.value = t.value.replace(/\D/g, '').slice(0, 7); S.km = t.value; S.kmOk = false; }
   if (t.id === 'desc') S.desc = t.value;
@@ -919,10 +950,12 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'km' && screen() === 't1') rerender();
   if (t.id === 'kmok') S.kmOk = t.checked;
-  if (t.id === 'file' && t.files.length){
-    const l = $('#addlbl'); if (l) l.textContent = 'Traitement…';
-    for (const f of t.files){ try { S.photos.push(await compress(f)); } catch (err) {} }
-    uploaded = []; rerender();
+  if (t.id === 'photoInput' && t.files && t.files.length){
+    const files = [...t.files]; photoBusy = files.length; rerender();
+    let failed = 0;
+    for (const f of files){ try { S.photos.push(await compress(f)); } catch (err) { failed++; } photoBusy--; rerender(); }
+    photoBusy = 0; uploaded = []; rerender(); saveDraft();
+    if (failed) toast(failed > 1 ? failed + ' photos illisibles, réessaie' : 'Photo illisible, réessaie');
   }
 });
 
