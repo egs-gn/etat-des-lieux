@@ -1,6 +1,6 @@
 // Rend l'appli installable et la fait démarrer même avec un réseau faible.
 // Toujours la dernière version quand il y a du réseau (réseau d'abord, copie locale sinon).
-const CACHE = 'edl-v1';
+const CACHE = 'edl-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
