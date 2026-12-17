@@ -333,6 +333,16 @@ textarea::placeholder{color:var(--mute)}
 </head>
 <body>
 
+<script>
+window.__edlErr = function (msg, line) {
+  var v = document.getElementById('view'); if (!v) return;
+  v.innerHTML = '<div style="padding:40px 8px;text-align:center"><h1 style="font-size:24px">Oups, l\'appli n\'a pas démarré</h1>'
+    + '<p class="sub">Envoie une capture de cet écran à ton responsable.</p>'
+    + '<pre style="white-space:pre-wrap;text-align:left;background:#fff;border-radius:14px;padding:14px;font-size:12px;margin-top:18px">'
+    + String(msg).replace(/</g, '&lt;') + (line ? ' (ligne ' + line + ')' : '') + '\n' + navigator.userAgent + '</pre></div>';
+};
+window.onerror = function (msg, src, line) { if (!window.__edlStarted) window.__edlErr(msg, line); };
+</script>
 <div class="demo" id="demo" hidden>DÉMO · rien n'est enregistré</div>
 <header class="top" id="top"></header>
 <main class="view" id="view"></main>
@@ -549,7 +559,7 @@ function v2(){
   return `<h1 style="text-align:center;margin-top:10px">Contrôles rapides</h1>
     <div class="bento" style="margin-top:22px">
       <div class="card check span2" id="g-carburant"><div class="tt">Niveau de carburant</div>
-        <div class="fuelg">${levels.map(v => { const f = FUEL[v] ?? .5;
+        <div class="fuelg">${levels.map(v => { const f = FUEL[v] != null ? FUEL[v] : .5;
           return `<button class="ft ${S.carburant === v ? 'on' : ''}" data-k="carburant" data-v="${esc(v)}"><span class="fit">${esc(v === 'Réserve' ? 'Rés.' : v)}</span><i><b style="width:${Math.round(f * 100)}%"></b></i></button>`; }).join('')}</div>
       </div>
       ${box('liq', 'liqOk', 'drop', 'accent', 'Niveaux de liquides OK ?')}
@@ -967,7 +977,7 @@ document.addEventListener('keydown', e => {
 });
 sanitize();
 if (NEED_CODE && S.code) S.codeOk = true;
-render(false); loadLastKm(); preloadKm();
+render(false); window.__edlStarted = true; loadLastKm(); preloadKm();
 if (LIVE) run('getConfig').then(c => {
   L = Object.assign({}, DEFAULT_LISTS, c.lists); store.set('lists', c.lists);
   NEED_CODE = !!c.needCode; store.set('needcode', NEED_CODE);
