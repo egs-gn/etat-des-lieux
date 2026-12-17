@@ -351,7 +351,7 @@ window.onerror = function (msg, src, line) { if (!window.__edlStarted) window.__
 <input type="file" id="photoInput" accept="image/*" multiple hidden>
 
 <script>
-{
+(function () {
 // ---------- Icônes ----------
 const P = {
   back:'<path d="M15 5l-7 7 7 7"/>',
@@ -985,7 +985,7 @@ if (LIVE) run('getConfig').then(c => {
   sanitize(); if (['t1', 'code'].includes(screen())) rerender();
 }).catch(() => {});
 if ('serviceWorker' in navigator && LIVE) navigator.serviceWorker.register('sw.js').catch(() => {});
-}
+})();
 </script>
 </body>
 </html>
